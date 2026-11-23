@@ -5,8 +5,8 @@ services:
       - "127.0.0.1:15432:5432"
   app:
     # v0.9.0 + chunker fix (sub-headings stay with their body, tiny closing sections merge), built locally from
-    # ref/WeKnora branch local/v0.9.0-chunkfix with golang:1.26.10; remove this line to go back to the official image
-    image: weknora-app:v0.9.0-chunkfix
+    # ref/WeKnora branch local/v0.9.0-chunkfix (45ed316) with golang:1.26.10; remove this line to go back to the official image
+    image: weknora-app:v0.9.0-chunkfix2
     # v0.9.0 reads DB_DRIVER/DB_HOST/DB_PORT from .env (earlier compose files hard-coded them); .env holds the
     # host-side values for scripts, so the container keeps the in-network address here
     environment:
