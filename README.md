@@ -1,35 +1,15 @@
 # ZK-radar-deploy
 
-这台服务器怎么搭起来的，都在这里。业务代码在各自的仓库（fabric、Atlas、BioRadar、BioCheck、MechEvidence、planner），这里只放"公共服务怎么装、怎么起"。
+## 这是什么
 
-密码和密钥不进仓库：每个目录里需要的 `.env` 由运维放在服务器上（权限 600），仓库里只写要填哪些项。
+开发服务器（dev）上 BioRadar 全套服务怎么搭起来、怎么起，都在这里：PostgreSQL 17 的参数、WeKnora 检索服务和 Neo4j 的部署配置、以及 fabric、Atlas、BioRadar、BioCheck、MechEvidence、planner 各服务的 systemd 单元。业务代码在各自的仓库，这里只放“公共服务怎么装、怎么起”。密码和密钥不进仓库：需要的 `.env` 由运维放在服务器上（权限 600），仓库里只写要填哪些项。
 
-## 服务器（dev，2026-11-16 起）
+## 怎么跑
 
-- Ubuntu 22.04，32 核，31 GB 内存，系统盘 195 GB，数据盘 `/data` 1 TB。
-- 内网 172.16.10.5（旧 zktest 是 172.16.10.3，留给学生）。
-- 外网直连很慢，装东西走本机代理 `127.0.0.1:7890`（mihomo）；Docker 的代理配在 `/etc/docker/daemon.json`，Docker 数据在 `/data/docker`。
-- 代码放 `/data/projects/<仓库名>`；Python 统一 3.12（uv 0.13.0 装在 `~/.local/bin`，Python 本体在 `/data/python`）。
+按下面的启动顺序逐个起。WeKnora 用 docker compose（`cd /data/projects/deploy/weknora && docker compose --profile neo4j up -d`），其余服务是 systemd 用户单元，端口见「配置在哪」的表。
 
-## 目录
+### 启动顺序
 
-| 目录 | 是什么 |
-|---|---|
-| `postgres/` | PostgreSQL 17 的参数（`zk.conf`，放 `/etc/postgresql/17/main/conf.d/`） |
-| `weknora/` | WeKnora 检索服务和 Neo4j，用官方镜像 |
-| `systemd/` | 各服务的 systemd 用户单元（见下文） |
-
-## PostgreSQL 17
-
-- 装法：官方 apt 源（apt.postgresql.org，jammy-pgdg），包 `postgresql-17`、`postgresql-17-pgvector`。
-- 数据目录 `/data/postgresql/17/main`，端口 5432；`pg_hba.conf` 只放行本机和 `172.16.10.0/24`。
-- 库：`fabric`（账号 fabric）、`atlas`（账号 atlas），两个库都装了 `vector` 扩展。
-
-## WeKnora
-
-WeKnora 在 `/data/projects/deploy/weknora` 运行（`.env` 和 `skills/preloaded` 只在服务器上，不进仓库），见 `weknora/README.md`。启动：`cd weknora && docker compose --profile neo4j up -d`。
-
-## 启动顺序
 
 1. PostgreSQL 17、Redis（系统服务，开机自启）
 2. WeKnora（docker compose，`--profile neo4j`）
@@ -37,7 +17,8 @@ WeKnora 在 `/data/projects/deploy/weknora` 运行（`.env` 和 `skills/preloade
 4. Atlas（`atlas-api`、`atlas-pull`）、`bioradar-biocheck`、`bioradar-mechevidence`、`bioradar-planner`
 5. BioRadar：`bioradar-api`、`bioradar-worker`、`bioradar-monitor`
 
-## systemd（用户单元，账号 zk_admin）
+
+### systemd（用户单元，账号 zk_admin）
 
 `systemd/` 里是全部单元。装法：
 
@@ -48,6 +29,8 @@ systemctl --user daemon-reload
 systemctl --user enable --now <单元名>               # 按上面的顺序
 journalctl --user -u <单元名> -f                     # 看日志
 ```
+
+## 配置在哪
 
 | 单元 | 端口（127.0.0.1） | 配置文件（权限 600） |
 |---|---|---|
@@ -69,3 +52,78 @@ journalctl --user -u <单元名> -f                     # 看日志
 - fabric 抓取走本机代理（runtime.env 的 `HTTPS_PROXY`），本机、内网模型、DeepSeek 和国内站点（`.gov.cn`、`.org.cn`、`.phirda.com`）在 `NO_PROXY` 里直连。定时抓哪些来源写在 fabric 的 `fetch/catalog.py · WATCHES`，runtime.env 里不再有 `DATAFABRIC_WATCHES`。
 - BioRadar 用本机 PostgreSQL 的 `bioradar` 库（账号 bioradar）和系统 Redis 的 5 号库；建表：`PYTHONPATH=services .venv/bin/alembic -c db/alembic.ini upgrade head`。
 - 雷达前端目前没有单元，没起。
+
+## 目录
+
+| 目录 | 是什么 |
+|---|---|
+| `postgres/` | PostgreSQL 17 的参数（`zk.conf`，放 `/etc/postgresql/17/main/conf.d/`） |
+| `weknora/` | WeKnora 检索服务和 Neo4j，用官方镜像 |
+| `systemd/` | 各服务的 systemd 用户单元（见下文） |
+
+## 服务器（dev，2026-11-16 起）
+
+- Ubuntu 22.04，32 核，31 GB 内存，系统盘 195 GB，数据盘 `/data` 1 TB。
+- 内网 172.16.10.5（旧 zktest 是 172.16.10.3，留给学生）。
+- 外网直连很慢，装东西走本机代理 `127.0.0.1:7890`（mihomo）；Docker 的代理配在 `/etc/docker/daemon.json`，Docker 数据在 `/data/docker`。
+- 代码放 `/data/projects/<仓库名>`；Python 统一 3.12（uv 0.13.0 装在 `~/.local/bin`，Python 本体在 `/data/python`）。
+
+
+## PostgreSQL 17
+
+- 装法：官方 apt 源（apt.postgresql.org，jammy-pgdg），包 `postgresql-17`、`postgresql-17-pgvector`。
+- 数据目录 `/data/postgresql/17/main`，端口 5432；`pg_hba.conf` 只放行本机和 `172.16.10.0/24`。
+- 库：`fabric`（账号 fabric）、`atlas`（账号 atlas），两个库都装了 `vector` 扩展。
+
+
+## WeKnora
+
+WeKnora 在 `/data/projects/deploy/weknora` 运行（`.env` 和 `skills/preloaded` 只在服务器上，不进仓库）。启动：`cd weknora && docker compose --profile neo4j up -d`。
+
+WeKnora 的 ui、docreader、sandbox 用官方镜像（`wechatopenai/weknora-*`，版本由 `.env` 的 `WEKNORA_VERSION` 定，默认 `latest`）；**app 例外：用我们改过分块的自建镜像 `weknora-app:v0.9.0-chunkfix2`**，见下面"改过分块的 app 镜像"。我们自己的扩展只有 fabric 仓库里的
+`weknora/` 桥接服务（见 `docs/weknora桥接.md`），它经 WeKnora 的 HTTP API 写、只读连 WeKnora 的 PostgreSQL。
+
+- `docker-compose.yml`：官方仓库的 compose 原样拷贝（来自旧 zktest 的 WeKnora 检出）。
+- `docker-compose.override.yml`：本机改动——主机 PG17 占了 5432，WeKnora 库只发布在 `127.0.0.1:15432`。
+- `config/config.yaml`：WeKnora 的应用配置（不含密钥）。
+- `.env` 不在仓库：口令、模型密钥等由运维放在部署目录，按官方 `.env.example` 填。
+
+用法（部署目录里放这三个文件加 `.env`）：`docker compose up -d`；compose 按服务名 profile 启用可选组件，见官方 README。
+
+app 还挂载 `./skills/preloaded`（可选，缺了 docker 建空目录）；searxng（`./docker/searxng/settings.yml`）和 dex
+（`./misc/dex-config.yaml`）是可选 profile，用到时从官方仓库取对应文件。
+
+镜像版本：dev 上用的是从 zktest 拷来的同一批 `latest` 镜像（2026-11 初拉取）。要固定版本就在 `.env` 写 `WEKNORA_VERSION`。Neo4j 要加 `--profile neo4j`。
+
+
+### 改过分块的 app 镜像（2026-11-23 起在用）
+
+- 在用：`weknora-app:v0.9.0-chunkfix2`（镜像 ID efa25f0ee200，2.45 GB），由 `docker-compose.override.yml` 里 app 的
+  `image:` 一行指定；删掉那一行就回到官方镜像。
+- 源码：开发服务器 `/data/projects/ref/WeKnora`，本地分支 `local/v0.9.0-chunkfix`，在官方 v0.9.0（f17ee8a8d）上加两个提交，
+  只改 `internal/infrastructure/chunker/heading_splitter.go` 和它的测试：
+  - 2730af6cd：子标题跟它的正文分在一起；结尾很短的小节并进上一块。
+  - 45ed31695：合并后的分块保留开头的标题路径（面包屑），并带上标题引导句。
+- 这个分支**只在开发服务器上**，没推到任何远端（GitHub 复刻上的 `fix/chunker-heading-boundaries` 只有第一处修复）。
+  `/data/tmp/gcfix`、`gcfix2` 是当时的临时编译产物，不是正本。
+- 重建：
+  ```
+  cd /data/projects/ref/WeKnora
+  git checkout local/v0.9.0-chunkfix        # 确认 HEAD 是 45ed31695、工作区干净
+  docker build -f docker/Dockerfile.app -t weknora-app:v0.9.0-chunkfixN .   # Go 构建阶段用 golang:1.26-bookworm
+  ```
+  换新标签后改 `docker-compose.override.yml` 的 `image:`，`docker compose up -d app`。换了分块规则，已入库的文档要重新送库才按新规则切。
+- 留底：镜像已导出到 `/data/backup/weknora/weknora-app_v0.9.0-chunkfix2_efa25f0ee200.tar.gz`（旁边有 .sha256）。
+  恢复：`gunzip -c 那个文件 | docker load`。
+
+## 测试
+
+无。这个仓库只有配置和单元文件；改了单元或 compose 以后，靠 `systemctl --user daemon-reload` 加 `systemctl --user status <单元>`、`docker compose config` 自查。
+
+## 交接注意
+
+- `.env`、`*.env` 和 `weknora/skills/`（含 `skills/preloaded` 下的 md）都被忽略，只在服务器上，不要提交。
+- WeKnora 的 app 镜像是我们自己构建的 `weknora-app:v0.9.0-chunkfix2`，源码分支只在开发服务器上，没推到远端；换镜像、重建前先读上面「改过分块的 app 镜像」。
+- MechEvidence 已冻结（照常运行，不再开发）；planner 已定并进雷达（卡 M67），代码已写好待合，合并后 `bioradar-planner` 单元会下线，到时同步改这里的单元和端口表。
+- 新增服务：在 `systemd/` 加单元，同时更新「启动顺序」和端口/配置表。
+- 令牌两边要一致，换令牌要两边同时改并重启对应服务（由运维执行）。
