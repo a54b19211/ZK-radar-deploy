@@ -2,17 +2,17 @@
 
 ## 这是什么
 
-开发服务器（dev）上 BioRadar 全套服务怎么搭起来、怎么起，都在这里：PostgreSQL 17 的参数、WeKnora 检索服务和 Neo4j 的部署配置、以及 fabric、Atlas、BioRadar、BioCheck、MechEvidence、planner 各服务的 systemd 单元。这个 Neo4j（容器 WeKnora-neo4j）是 WeKnora 自己用的；Atlas 图谱的图数据库是另一个，建图程序（M54）按 Neo4j 社区版单独容器写好了，单元在 atlas 仓 `ops/atlas-graph.service`，还没装。业务代码在各自的仓库，这里只放“公共服务怎么装、怎么起”。密码和密钥不进仓库：需要的 `.env` 由运维放在服务器上（权限 600），仓库里只写要填哪些项。
+开发服务器（dev）上 BioRadar 全套服务怎么搭起来、怎么起，都在这里：PostgreSQL 17 的参数、WeKnora 检索服务和 Neo4j 的部署配置、以及 fabric、Atlas、BioRadar、BioCheck、MechEvidence、planner 各服务的 systemd 单元。WeKnora 不启用图数据库（NEO4J_ENABLE=false，不起 neo4j profile），服务器上唯一的图数据库是 Atlas 的（单元 atlas 仓 ops/atlas-graph.service，交接后第一件装上并进这份编排文件）。业务代码在各自的仓库，这里只放“公共服务怎么装、怎么起”。密码和密钥不进仓库：需要的 `.env` 由运维放在服务器上（权限 600），仓库里只写要填哪些项。
 
 ## 怎么跑
 
-按下面的启动顺序逐个起。WeKnora 用 docker compose（`cd /data/projects/deploy/weknora && docker compose --profile neo4j up -d`），其余服务是 systemd 用户单元，端口见「配置在哪」的表。
+按下面的启动顺序逐个起。WeKnora 用 docker compose（`cd /data/projects/deploy/weknora && docker compose up -d`），其余服务是 systemd 用户单元，端口见「配置在哪」的表。
 
 ### 启动顺序
 
 
 1. PostgreSQL 17、Redis（系统服务，开机自启）
-2. WeKnora（docker compose，`--profile neo4j`）
+2. WeKnora（docker compose）
 3. fabric：`datafabric-api` → `datafabric-weknora`（桥接）→ `datafabric-fetch-worker`、`datafabric-scheduler`、`datafabric-clean`、`datafabric-index`、`datafabric-attachments`（附件文字，MinerU 云端）
 4. Atlas（`atlas-api`、`atlas-pull`）、`bioradar-biocheck`、`bioradar-mechevidence`、`bioradar-planner`
 5. BioRadar：`bioradar-api`、`bioradar-worker`、`bioradar-monitor`
@@ -58,7 +58,7 @@ journalctl --user -u <单元名> -f                     # 看日志
 | 目录 | 是什么 |
 |---|---|
 | `postgres/` | PostgreSQL 17 的参数（`zk.conf`，放 `/etc/postgresql/17/main/conf.d/`） |
-| `weknora/` | WeKnora 检索服务和它自己的 Neo4j，用官方镜像（不是 Atlas 图谱库，见上） |
+| `weknora/` | WeKnora 检索服务，用官方镜像（不带 Neo4j，图数据库见上） |
 | `systemd/` | 各服务的 systemd 用户单元（见下文） |
 
 ## 服务器（dev，2026-11-16 起）
@@ -78,7 +78,7 @@ journalctl --user -u <单元名> -f                     # 看日志
 
 ## WeKnora
 
-WeKnora 在 `/data/projects/deploy/weknora` 运行（`.env` 和 `skills/preloaded` 只在服务器上，不进仓库）。启动：`cd weknora && docker compose --profile neo4j up -d`。
+WeKnora 在 `/data/projects/deploy/weknora` 运行（`.env` 和 `skills/preloaded` 只在服务器上，不进仓库）。启动：`cd weknora && docker compose up -d`。
 
 WeKnora 的 ui、docreader、sandbox 用官方镜像（`wechatopenai/weknora-*`，版本由 `.env` 的 `WEKNORA_VERSION` 定，默认 `latest`）；**app 例外：用我们改过分块的自建镜像 `weknora-app:v0.9.0-chunkfix2`**，见下面"改过分块的 app 镜像"。我们自己的扩展只有 fabric 仓库里的
 `weknora/` 桥接服务（见 `docs/weknora桥接.md`），它经 WeKnora 的 HTTP API 写、只读连 WeKnora 的 PostgreSQL。
@@ -93,7 +93,9 @@ WeKnora 的 ui、docreader、sandbox 用官方镜像（`wechatopenai/weknora-*`�
 app 还挂载 `./skills/preloaded`（可选，缺了 docker 建空目录）；searxng（`./docker/searxng/settings.yml`）和 dex
 （`./misc/dex-config.yaml`）是可选 profile，用到时从官方仓库取对应文件。
 
-镜像版本：dev 上用的是从 zktest 拷来的同一批 `latest` 镜像（2026-11 初拉取）。要固定版本就在 `.env` 写 `WEKNORA_VERSION`。Neo4j 要加 `--profile neo4j`。
+镜像版本：dev 上用的是从 zktest 拷来的同一批 `latest` 镜像（2026-11 初拉取）。要固定版本就在 `.env` 写 `WEKNORA_VERSION`。不加 `--profile neo4j`。
+
+**切换顺序（服务器上现有的那套 Neo4j 要关时）**：先把 `weknora/.env` 的 `NEO4J_ENABLE` 改成 `false` 并重启 app 容器，再停 `WeKnora-neo4j`；反过来先停 neo4j，app 会重试连接约一分钟。
 
 
 ### 改过分块的 app 镜像（2026-11-23 起在用）
