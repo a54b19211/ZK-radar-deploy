@@ -100,11 +100,10 @@ app 还挂载 `./skills/preloaded`（可选，缺了 docker 建空目录）；se
 
 ### 改过分块的 app 镜像（2026-11-23 起在用）
 
-- 在用：`weknora-app:v0.9.0-chunkfix2`（镜像 ID efa25f0ee200，2.45 GB），由 `docker-compose.override.yml` 里 app 的
+- 上一版（留作退回）：`weknora-app:v0.9.0-chunkfix2`（镜像 ID efa25f0ee200，2.45 GB），由 `docker-compose.override.yml` 里 app 的
   `image:` 一行指定；删掉那一行就回到官方镜像。
-- 已构建、待换上：`weknora-app:v0.9.0-chunkfix3`（镜像 ID 0b7b1538f201，2026-12-02），修关键词检索每次报
+- 在用（2026-12-02 15:11 UTC 换上）：`weknora-app:v0.9.0-chunkfix3`（镜像 ID 0b7b1538f201，2026-12-02），修关键词检索每次报
   ParadeDB "Unsupported query shape"（T1-01）。换法、验法、退回见 `/data/docs/开发线-2号/T1-01/01-换镜像操作单.md`；
-  换上后把上一行"在用"改成 chunkfix3，chunkfix2 留作上一版。
 - 源码：开发服务器 `/data/projects/ref/WeKnora`，本地分支 `local/v0.9.0-chunkfix`，在官方 v0.9.0（f17ee8a8d）上加的提交：
   - 2730af6cd：子标题跟它的正文分在一起；结尾很短的小节并进上一块。
   - 45ed31695：合并后的分块保留开头的标题路径（面包屑），并带上标题引导句。（chunkfix2 到此）
@@ -134,7 +133,7 @@ app 还挂载 `./skills/preloaded`（可选，缺了 docker 建空目录）；se
      go1.26.11 起 cgo 拒绝链接带 LTO 段的输入（报 `disallowed LTO section ".llvmbc"`）。提交 0de7e85d5 在
      `scripts/build-anydoc-lib.sh` 里拷出静态库后用 objcopy 去掉这些段（只对 Linux 目标），机器码不变，解析功能不变。
 - 留底：chunkfix2 已导出到 `/data/backup/weknora/weknora-app_v0.9.0-chunkfix2_efa25f0ee200.tar.gz`（旁边有 .sha256）；
-  chunkfix3 换上验收通过后照操作单导出到同一目录。恢复：`gunzip -c 那个文件 | docker load`。
+  chunkfix3 已导出到同一目录（weknora-app_v0.9.0-chunkfix3_0b7b1538f201.tar.gz，旁边有 .sha256）。恢复：`gunzip -c 那个文件 | docker load`。
 
 ## 测试
 
