@@ -102,21 +102,39 @@ app 还挂载 `./skills/preloaded`（可选，缺了 docker 建空目录）；se
 
 - 在用：`weknora-app:v0.9.0-chunkfix2`（镜像 ID efa25f0ee200，2.45 GB），由 `docker-compose.override.yml` 里 app 的
   `image:` 一行指定；删掉那一行就回到官方镜像。
-- 源码：开发服务器 `/data/projects/ref/WeKnora`，本地分支 `local/v0.9.0-chunkfix`，在官方 v0.9.0（f17ee8a8d）上加两个提交，
-  只改 `internal/infrastructure/chunker/heading_splitter.go` 和它的测试：
+- 已构建、待换上：`weknora-app:v0.9.0-chunkfix3`（镜像 ID 0b7b1538f201，2026-12-02），修关键词检索每次报
+  ParadeDB "Unsupported query shape"（T1-01）。换法、验法、退回见 `/data/docs/开发线-2号/T1-01/01-换镜像操作单.md`；
+  换上后把上一行"在用"改成 chunkfix3，chunkfix2 留作上一版。
+- 源码：开发服务器 `/data/projects/ref/WeKnora`，本地分支 `local/v0.9.0-chunkfix`，在官方 v0.9.0（f17ee8a8d）上加的提交：
   - 2730af6cd：子标题跟它的正文分在一起；结尾很短的小节并进上一块。
-  - 45ed31695：合并后的分块保留开头的标题路径（面包屑），并带上标题引导句。
-- 这个分支**只在开发服务器上**，没推到任何远端（GitHub 复刻上的 `fix/chunker-heading-boundaries` 只有第一处修复）。
-  `/data/tmp/gcfix`、`gcfix2` 是当时的临时编译产物，不是正本。
+  - 45ed31695：合并后的分块保留开头的标题路径（面包屑），并带上标题引导句。（chunkfix2 到此）
+  - b842fb0a0：上游仓库里 compose 默认 `NEO4J_ENABLE=false`，只改 compose 和文档，不动程序。
+  - f77b10964（chunkfix3）：关键词检索不再把"排除自动生成的问题"写进 BM25 查询（pg_search 0.25 不认这种写法），
+    改成多取一些、取回后在程序里剔除再截到要的条数；不需要排除时查询不变。
+  - 0de7e85d5（chunkfix3）：anydoc 静态库构建后去掉 LLVM 位码段（见下面"构建时要注意"第 3 条），只改构建脚本。
+  chunkfix3 的两个提交合回正式仓之前在副本 `/data/tmp/l2-T1-01-weknora/WeKnora` 分支 `local/v0.9.0-chunkfix3-bm25`。
+  `/data/tmp/gcfix`、`gcfix2` 是 11-23 的临时编译产物，不是正本。
 - 重建：
   ```
   cd /data/projects/ref/WeKnora
-  git checkout local/v0.9.0-chunkfix        # 确认 HEAD 是 45ed31695、工作区干净
-  docker build -f docker/Dockerfile.app -t weknora-app:v0.9.0-chunkfixN .   # Go 构建阶段用 golang:1.26-bookworm
+  git checkout local/v0.9.0-chunkfix        # 确认 HEAD 是要的提交、工作区干净
+  docker build --network host \
+    --build-arg HTTP_PROXY=http://127.0.0.1:7890 --build-arg HTTPS_PROXY=http://127.0.0.1:7890 \
+    --build-arg NO_PROXY=localhost,127.0.0.1 \
+    -f docker/Dockerfile.app -t weknora-app:v0.9.0-chunkfixN .   # Go 构建阶段用本机 golang:1.26-bookworm（12-02 是 go1.26.11）
   ```
-  换新标签后改 `docker-compose.override.yml` 的 `image:`，`docker compose up -d app`。换了分块规则，已入库的文档要重新送库才按新规则切。
-- 留底：镜像已导出到 `/data/backup/weknora/weknora-app_v0.9.0-chunkfix2_efa25f0ee200.tar.gz`（旁边有 .sha256）。
-  恢复：`gunzip -c 那个文件 | docker load`。
+  换新标签后改 `docker-compose.override.yml` 的 `image:`，`docker compose up -d --no-deps app`。换了分块规则，已入库的文档要重新送库才按新规则切。
+- 构建时要注意（2026-12-02 构建 chunkfix3 时遇到、已绕过的三件事）：
+  1. **debian 基础镜像**：docker 登记的镜像源（轩辕免费节点）对 `debian:12.12-slim` 回 403。本机没有这个镜像时，经本机代理
+     从 Docker Hub 官方取（registry-1.docker.io，按 linux/amd64 清单逐层校验 sha256）再 `docker load`；12-02 取到的底层
+     （sha256:dc6a97ce…）和 chunkfix2 的第一层完全一致。不改 docker 的镜像源配置。现在本机已有这个镜像，下次构建直接用。
+  2. **Go 模块代理**：Dockerfile 里 `go install …migrate@latest`、`go mod download` 直连 proxy.golang.org 不通，要像上面那样
+     加 `--network host` 和 `HTTP_PROXY/HTTPS_PROXY` 构建参数（这几个参数不进镜像历史）；Rust 安装和 crates 下载也走它。
+  3. **anydoc 去 LTO 位码**：anydoc 的 Cargo 配置是 `lto = "thin"`，产出的 `libanydoc_go.a` 带 `.llvmbc/.llvmcmd` 段；
+     go1.26.11 起 cgo 拒绝链接带 LTO 段的输入（报 `disallowed LTO section ".llvmbc"`）。提交 0de7e85d5 在
+     `scripts/build-anydoc-lib.sh` 里拷出静态库后用 objcopy 去掉这些段（只对 Linux 目标），机器码不变，解析功能不变。
+- 留底：chunkfix2 已导出到 `/data/backup/weknora/weknora-app_v0.9.0-chunkfix2_efa25f0ee200.tar.gz`（旁边有 .sha256）；
+  chunkfix3 换上验收通过后照操作单导出到同一目录。恢复：`gunzip -c 那个文件 | docker load`。
 
 ## 测试
 
