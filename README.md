@@ -2,7 +2,7 @@
 
 ## 这是什么
 
-开发服务器（dev）上 BioRadar 全套服务怎么搭起来、怎么起，都在这里：PostgreSQL 17 的参数、WeKnora 检索服务和 Neo4j 的部署配置、以及 fabric、Atlas、BioRadar、BioCheck、MechEvidence、planner 各服务的 systemd 单元。业务代码在各自的仓库，这里只放“公共服务怎么装、怎么起”。密码和密钥不进仓库：需要的 `.env` 由运维放在服务器上（权限 600），仓库里只写要填哪些项。
+开发服务器（dev）上 BioRadar 全套服务怎么搭起来、怎么起，都在这里：PostgreSQL 17 的参数、WeKnora 检索服务和 Neo4j 的部署配置、以及 fabric、Atlas、BioRadar、BioCheck、MechEvidence、planner 各服务的 systemd 单元。这个 Neo4j（容器 WeKnora-neo4j）是 WeKnora 自己用的；Atlas 图谱的图数据库是另一个，建图程序（M54）按 Neo4j 社区版单独容器写好了，单元在 atlas 仓 `ops/atlas-graph.service`，还没装。业务代码在各自的仓库，这里只放“公共服务怎么装、怎么起”。密码和密钥不进仓库：需要的 `.env` 由运维放在服务器上（权限 600），仓库里只写要填哪些项。
 
 ## 怎么跑
 
@@ -58,7 +58,7 @@ journalctl --user -u <单元名> -f                     # 看日志
 | 目录 | 是什么 |
 |---|---|
 | `postgres/` | PostgreSQL 17 的参数（`zk.conf`，放 `/etc/postgresql/17/main/conf.d/`） |
-| `weknora/` | WeKnora 检索服务和 Neo4j，用官方镜像 |
+| `weknora/` | WeKnora 检索服务和它自己的 Neo4j，用官方镜像（不是 Atlas 图谱库，见上） |
 | `systemd/` | 各服务的 systemd 用户单元（见下文） |
 
 ## 服务器（dev，2026-11-16 起）
